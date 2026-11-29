@@ -25,6 +25,7 @@ import json
 import os
 import plistlib
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -406,33 +407,32 @@ def cmd_run(args: argparse.Namespace) -> int:
     data_lock = None
     if job.data_lock:
         data_lock = open(STATE_DIR / "data.lock", "w")
-        deadline = time.monotonic() + DATA_LOCK_WAIT_SECONDS
+        deadline = time.time() + DATA_LOCK_WAIT_SECONDS  # wall clock: see _watchdog
         while True:
             try:
                 fcntl.flock(data_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
-                if time.monotonic() > deadline:
+                if time.time() > deadline:
                     message = f"{job.name}: data lock busy for {DATA_LOCK_WAIT_SECONDS}s"
                     print(f"[ntr] {_stamp()} {message}", flush=True)
                     _ping(env_extra, job.name, "/fail", message)
                     return 1
                 time.sleep(15)
 
-    started = time.monotonic()
+    started = time.time()
     started_at = _stamp()
     print(f"[ntr] {started_at} start {job.name} @ {_git_head()}", flush=True)
     _ping(env_extra, job.name, "/start")
     tail: collections.deque[str] = collections.deque(maxlen=60)
-    process = subprocess.Popen(["bash", "-c", job.command], cwd=REPO, env=env,
+    # Own process group, so the watchdog kills the python children too, not
+    # only bash (an orphan holding stdout would keep the read loop open).
+    process = subprocess.Popen(["bash", "-c", job.command], cwd=REPO, env=env, start_new_session=True,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     killed = threading.Event()
-
-    def _kill() -> None:
-        killed.set()
-        process.kill()
-
-    watchdog = threading.Timer(job.timeout_seconds, _kill)
+    finished = threading.Event()
+    watchdog = threading.Thread(target=_watchdog, daemon=True,
+                                args=(process, started + job.timeout_seconds, finished, killed))
     watchdog.start()
     try:
         assert process.stdout is not None
@@ -441,16 +441,38 @@ def cmd_run(args: argparse.Namespace) -> int:
             tail.append(line)
         code = process.wait()
     finally:
-        watchdog.cancel()
+        finished.set()
     if killed.is_set():
         code = 124
         tail.append(f"[ntr] killed after {job.timeout_seconds}s\n")
         print(tail[-1], end="", flush=True)
-    seconds = round(time.monotonic() - started)
+    seconds = round(time.time() - started)
     print(f"[ntr] {_stamp()} end {job.name} exit={code} {seconds}s", flush=True)
     _write_state(job.name, {"started": started_at, "exit": code, "seconds": seconds})
     _ping(env_extra, job.name, "" if code == 0 else "/fail", "".join(tail))
     return code
+
+
+WATCHDOG_POLL_SECONDS = 15
+
+
+def _watchdog(process: subprocess.Popen, deadline: float, finished: threading.Event,
+              killed: threading.Event, poll: float = WATCHDOG_POLL_SECONDS) -> None:
+    """Kill the job's process group once the wall clock passes `deadline`.
+
+    Wall clock, not a threading Timer: Timer waits on the monotonic clock, which
+    on macOS stops while the laptop sleeps. A run that straddled a lid-closed
+    night (2026-11-28 22:25) kept the data lock for 15 hours, its 40m timeout
+    counting only awake seconds, and blocked pre-market and sync (M028).
+    """
+    while not finished.wait(poll):
+        if time.time() >= deadline:
+            killed.set()
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                process.kill()
+            return
 
 
 def _git_head() -> str:

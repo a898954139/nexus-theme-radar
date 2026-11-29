@@ -236,3 +236,20 @@ Fix: candidates require a theme (themeless items stay in the event feed);
 Enforced by: `test:tests/test_market_impact.py`
 (`test_impact_kept_stock_headline_with_no_theme_does_not_crash_candidates`),
 `test:tests/test_stock_audit_daily_build.py`.
+
+### M028 Weekend run straddled laptop sleep and held the data lock 15 hours (2026-11-29)
+
+The Mac (a laptop) slept from about 18:30 on 11-28 to 12:30 on 11-29, with only
+short dark wakes that had no network (DNS failures in theme-radar, pre-market
+and sync). The 22:25 theme-radar run started in one of those wakes, lost its
+Supabase connection when the Mac slept again, and was only killed at 13:27 on
+11-29 (`exit=124 6700s`, "killed after 2400s"): its 40-minute timeout was a
+`threading.Timer`, which waits on the monotonic clock, and macOS stops that
+clock during sleep. The run held `data.lock` the whole time, so pre-market
+(`data lock busy for 3600s`) and sync also failed after the Mac woke, and every
+theme dataset stayed at the 11-28 23:28 build. The user saw "no 11/29 data".
+Fix: `ntr._watchdog` checks a wall-clock (`time.time()`) deadline every 15 s
+and kills the job's whole process group (`start_new_session=True`); the data
+lock wait and the logged duration use wall time too.
+Enforced by: `lint:wall-clock-timeout`, `test:tests/test_mac_scheduler.py`
+(`test_watchdog_uses_wall_clock_and_kills_the_process_group`).

@@ -350,6 +350,19 @@ def check_pg_cron(path: str, text: str):
             yield no, "pg_cron schedule; every schedule lives in job/mac/jobs.conf"
 
 
+# ---- M028 job timeouts must count wall-clock time ---------------------------------
+# The Mac is a laptop. time.monotonic (and threading.Timer, which waits on it)
+# stops while it sleeps, so a 40m timeout let a run hold the data lock 15 hours.
+_MONOTONIC_TIMEOUT = re.compile(r"\bthreading\.Timer\s*\(|\btime\.monotonic\s*\(")
+
+
+def check_wall_clock_timeout(path: str, text: str):
+    for no, line in _lines(text):
+        if _MONOTONIC_TIMEOUT.search(line) and not line.lstrip().startswith("#"):
+            yield no, ("the monotonic clock stops while the Mac sleeps; use time.time() deadlines "
+                       "(see ntr._watchdog) for job timeouts and lock waits")
+
+
 # ---- M025 layouts must fit the main column, not just the viewport -------------------
 # The main column sits next to a 280-320px rail, so on a 1280-1440px laptop it
 # is ~600px wide while viewport media queries still say "desktop". A grid whose
@@ -489,6 +502,7 @@ FILE_RULES: list[FileRule] = [
     FileRule("job-dual-import", "M001", ("job/scripts/*.py",), check_dual_import),
     FileRule("no-github-schedule", "M013", (".github/workflows/*.yml", ".github/workflows/*.yaml"), check_workflow_schedule),
     FileRule("no-pg-cron", "M013", ("db/*.sql",), check_pg_cron),
+    FileRule("wall-clock-timeout", "M028", ("job/mac/*.py",), check_wall_clock_timeout),
     FileRule("responsive-grid", "M025", ("front/src/*.css", "front/src/*.tsx"), check_responsive_grid),
 ]
 
