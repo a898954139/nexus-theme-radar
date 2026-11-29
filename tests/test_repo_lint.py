@@ -29,6 +29,9 @@ def rules(path: str, text: str) -> set[str]:
 
 
 BAD = [
+    # M028 laptop sleep stops the monotonic clock
+    ("job/mac/ntr.py", "watchdog = threading.Timer(job.timeout_seconds, _kill)\n", "wall-clock-timeout"),
+    ("job/mac/ntr.py", "deadline = time.monotonic() + DATA_LOCK_WAIT_SECONDS\n", "wall-clock-timeout"),
     # M001 pipeline dual import
     ("job/scripts/new_job.py", "from scripts.radar_store import redact_error\n", "job-dual-import"),
     # M004 colours
@@ -74,6 +77,7 @@ def test_past_mistake_is_caught(path, text, rule):
 
 
 GOOD = [
+    ("job/mac/ntr.py", "deadline = time.time() + DATA_LOCK_WAIT_SECONDS\n"),
     ("job/scripts/ok_job.py", "try:\n    from scripts.radar_store import redact_error\nexcept ModuleNotFoundError:\n    from radar_store import redact_error\n"),
     ("front/src/index.css", ":root { --up: var(--red); --down: var(--green); }\n.fd .is-up { color: var(--up); }\n"),
     ("front/src/components/home/Lean.tsx", "const label = '偏空';\n"),

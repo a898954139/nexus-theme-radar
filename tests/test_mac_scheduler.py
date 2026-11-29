@@ -124,3 +124,37 @@ def test_run_records_state_and_skips_when_already_running(tmp_path, monkeypatch,
         fcntl.flock(held, fcntl.LOCK_EX)
         assert ntr.main(["run", "ok"]) == 0
     assert "still active" in capsys.readouterr().out
+
+
+def test_watchdog_uses_wall_clock_and_kills_the_process_group(monkeypatch):
+    """M028: a deadline already passed on the wall clock kills bash and its children."""
+    import subprocess
+    import threading
+    import time
+
+    process = subprocess.Popen(["bash", "-c", "sleep 60 & sleep 60; wait"], start_new_session=True)
+    killed, finished = threading.Event(), threading.Event()
+    # Deadline is in the past by wall time, as after a night of sleep; the monotonic
+    # clock (which a Timer would use) has barely moved.
+    ntr._watchdog(process, time.time() - 1, finished, killed, poll=0.01)
+    assert killed.is_set()
+    assert process.wait(timeout=5) != 0
+    for _ in range(50):  # SIGKILLed children can linger briefly until reaped
+        if subprocess.run(["pgrep", "-g", str(process.pid)], capture_output=True).returncode != 0:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("child sleep survived the watchdog")
+
+
+def test_watchdog_stops_when_the_job_finishes():
+    import subprocess
+    import threading
+    import time
+
+    process = subprocess.Popen(["true"], start_new_session=True)
+    process.wait()
+    killed, finished = threading.Event(), threading.Event()
+    finished.set()
+    ntr._watchdog(process, time.time() + 3600, finished, killed, poll=0.01)
+    assert not killed.is_set()

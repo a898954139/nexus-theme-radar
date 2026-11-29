@@ -26,6 +26,22 @@ function formatDate(value?: string) {
   };
 }
 
+/** Theme radar rebuilds hourly at :17; older than this means the Mac job is behind, not a weekend. */
+const NEWS_STALE_HOURS = 2;
+
+/** Sat/Sun in Taipei: TWSE/TPEX are closed, so prices and 法人 data stay at Friday's close. */
+export function isTaipeiWeekend(now: Date = new Date()): boolean {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', weekday: 'short' }).format(now);
+  return day === 'Sat' || day === 'Sun';
+}
+
+export function staleHours(value: string | undefined, now: number = Date.now()): number | null {
+  const at = value ? Date.parse(value) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const hours = Math.floor((now - at) / 3_600_000);
+  return hours >= NEWS_STALE_HOURS ? hours : null;
+}
+
 export const StatusBar: React.FC<StatusBarProps> = ({
   device,
   generatedAt,
@@ -34,9 +50,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   counts
 }) => {
   const formatted = formatDate(generatedAt);
+  const lagHours = staleHours(generatedAt);
+  const weekend = isTaipeiWeekend();
   return (
     <div className={`status-bar ${device === 'mobile' ? 'status-bar-mobile' : ''}`}>
-      <span>更新時間 <strong>{formatted.date} {formatted.time}</strong></span>
+      <span>更新時間 <strong className={lagHours !== null ? 'status-down' : undefined}>{formatted.date} {formatted.time}</strong>
+        {lagHours !== null ? <span className="status-detail"> 新聞已延遲 {lagHours} 小時</span> : null}</span>
+      {weekend ? <span title="台股週末休市：股價、三大法人、當沖資料停在週五收盤；新聞與題材照常每小時更新">週末休市 <span className="status-detail">台股資料停在週五</span></span> : null}
       <button type="button" onClick={onGoSources}>
         來源狀態 <strong className={sourceStatusOk ? 'status-up' : 'status-down'}>{sourceStatusOk ? '正常' : '異常'}</strong>
         <span className="status-detail">詳情 →</span>
