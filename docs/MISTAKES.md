@@ -271,3 +271,19 @@ reads only the newest header row, answers 304 when the ETag matches, and a
 warm instance serves its memoized body for an unchanged snapshot.
 Enforced by: `lint:api-cache-bust`, `test:backend/tests/js/datasets-api.test.mjs`
 (`snapshot datasets answer 304 ...`).
+
+### M030 Snapshot retention outgrew the 500 MB plan limit (2026-12-01)
+
+The database reached 544 MB (radar 528 MB) on a 500 MB plan 11 days after the
+project was created. `radar.purge_snapshots()` was working, but its keep counts
+(48 theme-event and 72 hourly snapshots of every other set) were sized before
+the theme feed grew to ~14k symbol rows per hourly snapshot: theme_event_*
+alone held ~180 MB. The legacy jsonb mirrors `tracking_candidates_snapshot`
+(47 MB) and `pre_market_snapshot` (10 MB) were never registered for retention,
+and DELETE alone never shrinks the files the plan meters.
+Fix: migration 20261201090000 keeps 24 snapshots (one day) of each hourly set
+and of both jsonb mirrors; the owner runs once:
+`select radar.purge_snapshots(); vacuum full radar.theme_event_symbol, radar.theme_event_item, radar.theme_event_source, radar.theme_event_theme, radar.tracking_candidates_snapshot, radar.pre_market_snapshot, radar.broker_branch_stock, radar.broker_symbol_branch;`
+Enforced by: `process` (CLAUDE.md verification rules: a new snapshot table is
+registered in `radar.snapshot_retention` in the same migration; check
+`pg_database_size` against the plan limit after a schema or feed-size change).

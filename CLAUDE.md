@@ -45,7 +45,7 @@ and before every `git commit`/`git push` Claude runs (`.claude/settings.json`).
 A block means the change repeats a logged mistake: fix it, or baseline it with
 a reason (see the skill). New mistake → new entry + rule, same PR.
 
-## Verification rules (process mistakes M010, M011, M015, M016, M020, M021)
+## Verification rules (process mistakes M010, M011, M015, M016, M020, M021, M030)
 
 - Counts and names (jobs, LaunchAgents, tables, endpoints, logins): copy from
   `python3 lint/repo_lint.py facts`, never from memory.
@@ -56,5 +56,8 @@ a reason (see the skill). New mistake → new entry + rule, same PR.
   in the first line of the message, or do not send it.
 - Scripts the user runs read secrets from `~/.config/nexus-theme-radar/*.env`;
   do not prompt for them mid-run. Check Mac permissions before starting an RC run.
+- New snapshot or payload tables: register retention (`radar.snapshot_retention`
+  or the purge function) in the same migration; after a feed-size change check
+  `pg_database_size` against the 500 MB plan limit (M030).
 - Instructions to the user: one option, exact command or click path, values
   already filled in. Do it yourself when you can.
