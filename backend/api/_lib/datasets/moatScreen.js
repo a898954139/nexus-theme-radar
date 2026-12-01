@@ -3,6 +3,9 @@
 // One snapshot per hourly watchlist run; generated_at equals the watchlist's.
 import { latestSnapshot } from './common.js';
 
+/** Header table whose newest row versions the body (ETag, api/_lib/router.js). */
+export const versionTable = 'moat_screen_snapshot';
+
 const RULES = ['roe_ttm', 'gross_margin_4q', 'debt_ratio', 'operating_cash_flow_ttm'];
 
 function group(rows) {

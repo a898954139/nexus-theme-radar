@@ -159,3 +159,52 @@ test('nexus-structure returns one stock read with levels and breaks', async () =
   assert.equal(missing.status, 404);
   assert.equal((await run('nexus-structure', async () => { throw new Error('no'); }, 'symbol=../x')).status, 400);
 });
+
+test('snapshot datasets answer 304 on a matching ETag and reuse the body for an unchanged snapshot', async () => {
+  const { clearBodyCache } = await import('../../api/_lib/router.js');
+  clearBodyCache();
+  let snapshot = 7;
+  const seen = [];
+  const query = async (sql) => {
+    seen.push(sql);
+    if (/from radar\.theme_focus_snapshot/.test(sql)) {
+      return { rows: [{ snapshot_id: snapshot, generated_at: '2026-12-01T01:17:00Z', market_id: 'TW_EQUITY' }] };
+    }
+    return { rows: [] };
+  };
+  const first = await handleDataset({ dataset: 'theme-focus', search: new URLSearchParams(), query, log: silent });
+  assert.equal(first.status, 200);
+  const etag = first.headers.ETag;
+  assert.match(etag, /^W\/"[A-Za-z0-9_-]+"$/);
+  assert.equal(first.headers['Cache-Control'], CACHE_CONTROL_OK);
+  assert.match(CACHE_CONTROL_OK, /max-age=0/);
+
+  // Same snapshot + If-None-Match: only the header row is read, no body.
+  seen.length = 0;
+  const notModified = await handleDataset({ dataset: 'theme-focus', search: new URLSearchParams('refresh=1'), query, log: silent, ifNoneMatch: etag });
+  assert.equal(notModified.status, 304);
+  assert.equal(notModified.body, null);
+  assert.equal(notModified.headers.ETag, etag);
+  assert.equal(seen.length, 1);
+
+  // Same snapshot, no validator (CDN miss): memoized body, one query.
+  seen.length = 0;
+  const memo = await handleDataset({ dataset: 'theme-focus', search: new URLSearchParams(), query, log: silent });
+  assert.equal(memo.status, 200);
+  assert.equal(memo.body, first.body);
+  assert.equal(seen.length, 1);
+
+  // New snapshot: new ETag, full reload.
+  snapshot = 8;
+  seen.length = 0;
+  const fresh = await handleDataset({ dataset: 'theme-focus', search: new URLSearchParams(), query, log: silent, ifNoneMatch: etag });
+  assert.equal(fresh.status, 200);
+  assert.notEqual(fresh.headers.ETag, etag);
+  assert.ok(seen.length > 1);
+});
+
+test('every snapshot dataset declares a versionTable', () => {
+  const unversioned = Object.entries(DATASETS).filter(([, spec]) => !spec.versionTable).map(([name]) => name).sort();
+  // Per-instrument readers with no snapshot header stay uncached by ETag.
+  assert.deepEqual(unversioned, ['fundamentals', 'institutional-flows', 'nexus-structure', 'path-backtest']);
+});

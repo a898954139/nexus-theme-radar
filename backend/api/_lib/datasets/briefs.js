@@ -14,6 +14,7 @@ function group(rows, keyOf) {
 }
 
 export const preMarket = {
+  versionTable: 'pm_snapshot',
   async load({ query }) {
     const h = await latestSnapshot(query, 'pm_snapshot');
     if (!h) return null;
@@ -122,6 +123,7 @@ export const preMarket = {
 };
 
 export const stockAudit = {
+  versionTable: 'stock_audit_report',
   async load({ query }) {
     const h = await latestSnapshot(query, 'stock_audit_report');
     if (!h) return null;

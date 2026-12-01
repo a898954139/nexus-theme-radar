@@ -131,7 +131,7 @@ def test_stock_audit_fetch_and_contract_fail_closed_at_browser_boundary() -> Non
         'validateStockAuditReport',
         'isStockAuditStock',
         '.filter(isStockAuditStock)',
-        "cache: 'no-store'",
+        "cache: cacheBust ? 'no-cache' : 'default'",
         'REQUIRED_REFERENCE_GROUPS',
         'source_receipts',
         'operationsOrdered',

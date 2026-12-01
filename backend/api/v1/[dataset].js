@@ -15,6 +15,7 @@ export async function GET(request) {
     dataset,
     search: url.searchParams,
     query: pool ? (sql, values) => pool.query(sql, values) : null,
+    ifNoneMatch: request.headers.get('if-none-match'),
   });
   return new Response(result.body, { status: result.status, headers: result.headers });
 }

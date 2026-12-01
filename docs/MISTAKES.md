@@ -253,3 +253,21 @@ and kills the job's whole process group (`start_new_session=True`); the data
 lock wait and the logged duration use wall time too.
 Enforced by: `lint:wall-clock-timeout`, `test:tests/test_mac_scheduler.py`
 (`test_watchdog_uses_wall_clock_and_kills_the_process_group`).
+
+### M029 Soft refresh bypassed every cache and blew the Supabase egress quota (2026-12-01)
+
+The new Supabase project (created 11-20) went over its egress quota within 11
+days. `pg_stat_statements` showed almost all outbound rows came from the
+`/api/v1` readers, not the Mac jobs: the theme-events symbol query alone ran
+~2,450 times and returned 18.3M rows (one call ≈ 14k rows, ~1.2 MB; a full
+home refresh ≈ 3-4 MB). Root cause: the 5-minute soft refresh in `App.tsx`
+called `readApi(..., cacheBust=true)`, which appended `?refresh=<Date.now()>`
+and used `cache: 'no-store'`. Every refresh of every open tab got a fresh
+Vercel CDN cache key, so `s-maxage=60` never hit and each one re-read every
+child table, although the data only changes hourly.
+Fix: no cache-busting query string; refreshes use `cache: 'no-cache'`
+(If-None-Match). `/api/v1` snapshot datasets declare `versionTable`; the router
+reads only the newest header row, answers 304 when the ETag matches, and a
+warm instance serves its memoized body for an unchanged snapshot.
+Enforced by: `lint:api-cache-bust`, `test:backend/tests/js/datasets-api.test.mjs`
+(`snapshot datasets answer 304 ...`).

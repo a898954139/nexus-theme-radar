@@ -363,6 +363,26 @@ def check_wall_clock_timeout(path: str, text: str):
                        "(see ntr._watchdog) for job timeouts and lock waits")
 
 
+# ---- M029 API reads must stay cacheable ----------------------------------------
+# A `?refresh=<Date.now()>` query string (or cache: 'no-store') on an /api/v1
+# read gives every request a fresh CDN cache key and drops If-None-Match, so
+# each 5-minute soft refresh of each open tab re-read megabytes from Supabase.
+_CACHE_BUST = re.compile(r"refresh\W{1,6}(?:String\()?Date\.now|refresh=\$\{Date\.now")
+_NO_STORE = re.compile(r"cache\s*:[^,}]*'no-store'")
+
+
+def check_api_cache_bust(path: str, text: str):
+    is_api_v1 = "/api/v1" in text or "readApi" in text
+    for no, line in _lines(text):
+        if line.lstrip().startswith("//"):
+            continue
+        if _CACHE_BUST.search(line):
+            yield no, ("no cache-busting query string on API reads; revalidate with "
+                       "fetch(..., { cache: 'no-cache' }) so the ETag answers 304")
+        elif is_api_v1 and _NO_STORE.search(line):
+            yield no, "cache: 'no-store' skips If-None-Match; use 'no-cache' for /api/v1 refreshes"
+
+
 # ---- M025 layouts must fit the main column, not just the viewport -------------------
 # The main column sits next to a 280-320px rail, so on a 1280-1440px laptop it
 # is ~600px wide while viewport media queries still say "desktop". A grid whose
@@ -503,6 +523,7 @@ FILE_RULES: list[FileRule] = [
     FileRule("no-github-schedule", "M013", (".github/workflows/*.yml", ".github/workflows/*.yaml"), check_workflow_schedule),
     FileRule("no-pg-cron", "M013", ("db/*.sql",), check_pg_cron),
     FileRule("wall-clock-timeout", "M028", ("job/mac/*.py",), check_wall_clock_timeout),
+    FileRule("api-cache-bust", "M029", ("front/src/services/*.ts",), check_api_cache_bust),
     FileRule("responsive-grid", "M025", ("front/src/*.css", "front/src/*.tsx"), check_responsive_grid),
 ]
 

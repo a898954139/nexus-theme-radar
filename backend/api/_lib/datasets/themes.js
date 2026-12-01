@@ -45,6 +45,7 @@ function news(row, withCluster) {
 }
 
 export const events = {
+  versionTable: 'theme_event_snapshot',
   async load({ query }) {
     const h = await latestSnapshot(query, 'theme_event_snapshot');
     if (!h) return null;
@@ -114,6 +115,7 @@ export const events = {
 };
 
 export const ranking = {
+  versionTable: 'theme_ranking_snapshot',
   async load({ query }) {
     const h = await latestSnapshot(query, 'theme_ranking_snapshot');
     if (!h) return null;
@@ -193,6 +195,7 @@ function momentumCore(t) {
 }
 
 export const momentum = {
+  versionTable: 'theme_momentum_snapshot',
   async load({ query }) {
     const h = await latestSnapshot(query, 'theme_momentum_snapshot');
     if (!h) return null;
@@ -232,6 +235,7 @@ export const momentum = {
 };
 
 export const momentumHistory = {
+  versionTable: 'theme_momentum_snapshot',
   params(search) {
     const raw = search.get('hours');
     const hours = raw === null ? 720 : Number(raw);

@@ -242,13 +242,15 @@ export class ApiNotFound extends Error {}
 async function readApi<T>(dataset: string, params: Record<string, string | undefined> = {}, cacheBust = false): Promise<T> {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
-  if (cacheBust) search.set('refresh', String(Date.now()));
+  // No cache-busting query string: it split the Vercel CDN cache key and sent
+  // every 5-minute refresh of every open tab to the database (M029). A soft
+  // refresh revalidates with If-None-Match instead and usually gets a 304.
   const query = search.toString();
   const path = `${API_BASE}/${dataset}${query ? `?${query}` : ''}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
-    const response = await fetch(path, { cache: cacheBust ? 'no-store' : 'default', signal: controller.signal });
+    const response = await fetch(path, { cache: cacheBust ? 'no-cache' : 'default', signal: controller.signal });
     if (response.status === 404) throw new ApiNotFound(`${dataset}: not found`);
     if (!response.ok) throw new Error(`Unable to load ${dataset}: ${response.status}`);
     return (await response.json()) as T;
