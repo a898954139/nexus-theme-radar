@@ -388,8 +388,8 @@ export function isStockAuditReport(value: unknown): value is StockAuditReport {
 }
 
 async function readAuditJson(cacheBust: boolean): Promise<unknown> {
-  const requestPath = cacheBust ? `${STOCK_AUDIT_DATA_PATH}?refresh=${Date.now()}` : STOCK_AUDIT_DATA_PATH;
-  const response = await fetch(requestPath, { cache: 'no-store' });
+  // Revalidate (ETag) instead of a cache-busting query string (M029).
+  const response = await fetch(STOCK_AUDIT_DATA_PATH, { cache: cacheBust ? 'no-cache' : 'default' });
   if (!response.ok) throw new Error(`Unable to load ${STOCK_AUDIT_DATA_PATH}: ${response.status}`);
   return response.json();
 }

@@ -9,6 +9,7 @@ async function header(query) {
 }
 
 export const stats = {
+  versionTable: 'broker_snapshot',
   async load({ query }) {
     const h = await header(query);
     if (!h) return null;
@@ -41,6 +42,7 @@ export const stats = {
 };
 
 export const coverage = {
+  versionTable: 'broker_snapshot',
   async load({ query }) {
     const h = await header(query);
     if (!h) return null;
@@ -73,6 +75,7 @@ export const coverage = {
 };
 
 export const map = {
+  versionTable: 'broker_snapshot',
   params(search) {
     const symbol = (search.get('symbol') || '').trim();
     if (!STOCK_CODE.test(symbol)) throw new BadRequest('bad_symbol');

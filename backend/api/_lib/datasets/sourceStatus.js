@@ -1,6 +1,9 @@
 // GET /api/v1/source-status -> SourceStatusData (src/types.ts)
 import { compact, latestSnapshot } from './common.js';
 
+/** Header table whose newest row versions the body (ETag, api/_lib/router.js). */
+export const versionTable = 'source_status_snapshot';
+
 export async function load({ query }) {
   const h = await latestSnapshot(query, 'source_status_snapshot');
   if (!h) return null;

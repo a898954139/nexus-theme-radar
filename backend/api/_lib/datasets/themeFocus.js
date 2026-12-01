@@ -1,6 +1,9 @@
 // GET /api/v1/theme-focus -> ThemeFocusData (src/types.ts)
 import { compact, latestSnapshot } from './common.js';
 
+/** Header table whose newest row versions the body (ETag, api/_lib/router.js). */
+export const versionTable = 'theme_focus_snapshot';
+
 export async function load({ query }) {
   const h = await latestSnapshot(query, 'theme_focus_snapshot');
   if (!h) return null;

@@ -1,6 +1,9 @@
 // GET /api/v1/institutional-rankings -> InstitutionalRankingsData (src/types.ts)
 import { compact, latestSnapshot } from './common.js';
 
+/** Header table whose newest row versions the body (ETag, api/_lib/router.js). */
+export const versionTable = 'institutional_ranking_snapshot';
+
 export async function load({ query }) {
   const header = await latestSnapshot(query, 'institutional_ranking_snapshot', 'snapshot_id, generated_at, source');
   if (!header) return null;

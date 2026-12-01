@@ -17,6 +17,7 @@ function group(rows, keyOf) {
 }
 
 export const watchlist = {
+  versionTable: 'watchlist_snapshot',
   async load({ query }) {
     const h = await latestSnapshot(query, 'watchlist_snapshot');
     if (!h) return null;
