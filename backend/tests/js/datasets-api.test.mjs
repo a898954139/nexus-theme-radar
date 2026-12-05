@@ -208,3 +208,86 @@ test('every snapshot dataset declares a versionTable', () => {
   // Per-instrument readers with no snapshot header stay uncached by ETag.
   assert.deepEqual(unversioned, ['fundamentals', 'institutional-flows', 'nexus-structure', 'path-backtest']);
 });
+
+test('versions map: one query, a token per versioned dataset, short CDN life (M032)', async () => {
+  const { CACHE_CONTROL_VERSIONS, versionToken } = await import('../../api/_lib/router.js');
+  const seen = [];
+  const query = async (sql) => {
+    seen.push(sql);
+    return { rows: [{ version_table: 'theme_event_snapshot', snapshot_id: 5, generated_at: '2026-12-05T01:17:00Z' }] };
+  };
+  const res = await handleDataset({ dataset: 'versions', search: new URLSearchParams(), query, log: silent });
+  assert.equal(res.status, 200);
+  assert.equal(seen.length, 1);
+  assert.match(seen[0], /union all/);
+  assert.equal(res.headers['Cache-Control'], CACHE_CONTROL_VERSIONS);
+  const { versions } = JSON.parse(res.body);
+  assert.deepEqual(versions, { 'theme-events': versionToken('5|2026-12-05T01:17:00Z') });
+  assert.match(versions['theme-events'], /^[A-Za-z0-9_-]{16}$/);
+
+  const down = await handleDataset({ dataset: 'versions', search: new URLSearchParams(), query: null, log: silent });
+  assert.equal(down.status, 503);
+});
+
+test('only a ?v= token naming the current snapshot gets the day-long immutable cache (M032)', async () => {
+  const { clearBodyCache, versionToken, CACHE_CONTROL_PINNED } = await import('../../api/_lib/router.js');
+  clearBodyCache();
+  let snapshot = 7;
+  let bumpDuringLoad = false;
+  const query = async (sql) => {
+    if (/from radar\.theme_focus_snapshot/.test(sql)) {
+      return { rows: [{ snapshot_id: snapshot, generated_at: '2026-12-01T01:17:00Z', market_id: 'TW_EQUITY' }] };
+    }
+    if (bumpDuringLoad) snapshot += 1;
+    return { rows: [] };
+  };
+  const call = (qs) => handleDataset({ dataset: 'theme-focus', search: new URLSearchParams(qs), query, log: silent });
+  const token = versionToken('7|2026-12-01T01:17:00Z');
+
+  const pinned = await call(`v=${token}`);
+  assert.equal(pinned.status, 200);
+  assert.equal(pinned.headers['Cache-Control'], CACHE_CONTROL_PINNED);
+  assert.match(CACHE_CONTROL_PINNED, /immutable/);
+
+  assert.equal((await call('v=stale-or-forged')).headers['Cache-Control'], CACHE_CONTROL_OK);
+  assert.equal((await call('')).headers['Cache-Control'], CACHE_CONTROL_OK);
+
+  // A snapshot published while the body loads must not be pinned under the old token.
+  clearBodyCache();
+  snapshot = 7;
+  bumpDuringLoad = true;
+  const raced = await call(`v=${token}`);
+  assert.equal(raced.status, 200);
+  assert.equal(raced.headers['Cache-Control'], CACHE_CONTROL_OK);
+});
+
+test('theme-events reads related symbols without per-row names or evidence (M032)', async () => {
+  const { clearBodyCache } = await import('../../api/_lib/router.js');
+  clearBodyCache();
+  const seen = [];
+  const query = async (sql) => {
+    seen.push(sql);
+    if (/from radar\.theme_event_snapshot/.test(sql)) return { rows: [{ snapshot_id: 3, generated_at: '2026-12-05T01:17:00Z', market_id: 'TW_EQUITY' }] };
+    if (/from radar\.theme_event_item/.test(sql)) return { rows: [{ position: 0, article_id: 'a1', title_zh: 't', published_at: '2026-12-05T01:00:00Z' }] };
+    if (/role = 'direct'/.test(sql)) return { rows: [{ event_position: 0, instrument_id: 'TWSE:2330', evidence: 'title_zh: 台積電', reason: null }] };
+    if (/role = 'related'/.test(sql)) return { rows: [{ event_position: 0, instrument_id: 'TWSE:2317' }, { event_position: 0, instrument_id: 'TWSE:9999' }] };
+    if (/from radar\.instrument/.test(sql)) {
+      return { rows: [
+        { instrument_id: 'TWSE:2330', symbol: '2330', exchange: 'TWSE', name_zh: '台積電' },
+        { instrument_id: 'TWSE:2317', symbol: '2317', exchange: 'TWSE', name_zh: '鴻海' },
+      ] };
+    }
+    return { rows: [] };
+  };
+  const res = await run('theme-events', query);
+  assert.equal(res.status, 200);
+  const symbolSql = seen.filter((sql) => /theme_event_symbol s/.test(sql));
+  assert.ok(symbolSql.every((sql) => !/join radar\.instrument/.test(sql)));
+  assert.ok(symbolSql.some((sql) => /role = 'related'/.test(sql) && !/evidence/.test(sql)));
+  const [item] = JSON.parse(res.body).items;
+  assert.deepEqual(item.direct_symbols.map((s) => [s.symbol, s.evidence]), [['2330', 'title_zh: 台積電']]);
+  // Unknown instrument dropped, as the old inner join did.
+  assert.deepEqual(item.related_symbols.map((s) => s.symbol), ['2317']);
+  assert.equal('evidence' in item.related_symbols[0], false);
+  assert.deepEqual(item.related_symbol_codes, ['2317']);
+});

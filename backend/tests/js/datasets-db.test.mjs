@@ -181,7 +181,8 @@ test('theme-events round-trips the fields the pages read', { skip }, async () =>
       ...omit(item, ['symbol_evidence', 'tw_related_symbols', 'official_evidence_ids', 'cluster_event_ids']),
       matched_themes: item.matched_themes.map((t) => omit(t, ['signals'])),
       direct_symbols: item.direct_symbols.map(fixName),
-      related_symbols: item.related_symbols.map(fixName),
+      // Related symbols ship without evidence/reason (egress, M032).
+      related_symbols: item.related_symbols.map((s) => omit(fixName(s), ['evidence', 'reason'])),
     })),
   };
   assert.deepEqual(normalize(body), normalize(expected));

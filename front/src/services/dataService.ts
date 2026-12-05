@@ -239,9 +239,39 @@ const API_TIMEOUT_MS = 10000;
 
 export class ApiNotFound extends Error {}
 
+// Snapshot version per dataset (GET /api/v1/versions). Appending it as `?v=`
+// makes each snapshot's URL immutable, so the CDN and the browser serve it
+// and the database is read about once per snapshot (Supabase egress, M032).
+const VERSIONS_TTL_MS = 30 * 1000;
+let versionsCache: { at: number; promise: Promise<Record<string, string>> } | null = null;
+
+function loadVersions(fresh: boolean): Promise<Record<string, string>> {
+  const now = Date.now();
+  // Callers of one refresh share a single request even when fresh is set.
+  if (versionsCache && now - versionsCache.at < (fresh ? 2000 : VERSIONS_TTL_MS)) return versionsCache.promise;
+  const promise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${API_BASE}/versions`, { cache: 'no-cache', signal: controller.signal });
+      if (!response.ok) return {};
+      const body = (await response.json()) as { versions?: Record<string, string> };
+      return body && typeof body.versions === 'object' && body.versions ? body.versions : {};
+    } catch {
+      return {};
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  versionsCache = { at: now, promise };
+  return promise;
+}
+
 async function readApi<T>(dataset: string, params: Record<string, string | undefined> = {}, cacheBust = false): Promise<T> {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
+  const version = (await loadVersions(cacheBust))[dataset];
+  if (version) search.set('v', version);
   // No cache-busting query string: it split the Vercel CDN cache key and sent
   // every 5-minute refresh of every open tab to the database (M029). A soft
   // refresh revalidates with If-None-Match instead and usually gets a 304.
@@ -250,7 +280,8 @@ async function readApi<T>(dataset: string, params: Record<string, string | undef
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
-    const response = await fetch(path, { cache: cacheBust ? 'no-cache' : 'default', signal: controller.signal });
+    // A pinned URL never changes, so the browser cache is always right for it.
+    const response = await fetch(path, { cache: cacheBust && !version ? 'no-cache' : 'default', signal: controller.signal });
     if (response.status === 404) throw new ApiNotFound(`${dataset}: not found`);
     if (!response.ok) throw new Error(`Unable to load ${dataset}: ${response.status}`);
     return (await response.json()) as T;

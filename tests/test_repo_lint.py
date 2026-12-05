@@ -32,6 +32,7 @@ BAD = [
     ("front/src/services/dataService.ts", "  if (cacheBust) search.set('refresh', String(Date.now()));\n", "api-cache-bust"),
     ("front/src/services/stockAudit.ts", "const p = `/api/v1/stock-audit?refresh=${Date.now()}`;\n", "api-cache-bust"),
     ("front/src/services/dataService.ts", "const API_BASE = '/api/v1';\nfetch(path, { cache: cacheBust ? 'no-store' : 'default' });\n", "api-cache-bust"),
+    ("front/src/services/dataService.ts", "async function readApi<T>(dataset: string) {\n  return fetch(`/api/v1/${dataset}`);\n}\n", "api-version-pin"),
     # M028 laptop sleep stops the monotonic clock
     ("job/mac/ntr.py", "watchdog = threading.Timer(job.timeout_seconds, _kill)\n", "wall-clock-timeout"),
     ("job/mac/ntr.py", "deadline = time.monotonic() + DATA_LOCK_WAIT_SECONDS\n", "wall-clock-timeout"),
@@ -80,6 +81,7 @@ def test_past_mistake_is_caught(path, text, rule):
 
 
 GOOD = [
+    ("front/src/services/dataService.ts", "async function readApi<T>(dataset: string) {\n  if (version) search.set('v', version);\n}\n"),
     ("front/src/services/dataService.ts", "const API_BASE = '/api/v1';\nfetch(path, { cache: cacheBust ? 'no-cache' : 'default' });\n"),
     ("job/mac/ntr.py", "deadline = time.time() + DATA_LOCK_WAIT_SECONDS\n"),
     ("job/scripts/ok_job.py", "try:\n    from scripts.radar_store import redact_error\nexcept ModuleNotFoundError:\n    from radar_store import redact_error\n"),
