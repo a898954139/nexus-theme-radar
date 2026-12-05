@@ -287,3 +287,23 @@ and of both jsonb mirrors; the owner runs once:
 Enforced by: `process` (CLAUDE.md verification rules: a new snapshot table is
 registered in `radar.snapshot_retention` in the same migration; check
 `pg_database_size` against the plan limit after a schema or feed-size change).
+
+### M032 ETag/304 still left Supabase egress ~3x over the free pace (2026-12-05)
+
+After M029 (PR #63) egress was still 300-600 MB/day against a 5 GB/month
+(~165 MB/day) plan. `pg_stat_statements` since 12-01: theme-events got ~160
+version checks/day but still ~88 full reloads/day (data changes hourly, so
+~24 would do), and one full read was ~2 MB because the related-symbol query
+returned ~14.4k rows per snapshot, each re-joining `radar.instrument` and
+carrying `evidence`/`reason` text the page never shows. Root cause: the
+CDN (`s-maxage=60`) expired before every 5-minute refresh and revalidated
+without the browser's ETag on a cold function instance (empty per-instance
+memo), so a 304 path that only works with a warm instance or a browser
+validator was not enough. Mac jobs were not the cause (their reads are a few
+MB/day; COPY/INSERT is ingress).
+Fix: `GET /api/v1/versions` (one query) gives a token per snapshot dataset;
+`readApi` appends it as `?v=`; the router answers a token that names the
+current snapshot with `public, max-age=86400, s-maxage=86400, immutable`
+(re-checked after the load so a snapshot published mid-read is never pinned).
+theme-events reads related symbols as keys only and instrument names once.
+Enforced by: `lint:api-version-pin`, `test:backend/tests/js/datasets-api.test.mjs`

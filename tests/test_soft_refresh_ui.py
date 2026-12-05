@@ -19,6 +19,8 @@ def test_runtime_data_service_can_bypass_static_payload_cache() -> None:
 
     assert "cacheBust = false" in source
     # Revalidate with If-None-Match; never split the CDN cache key (M029).
-    assert "cache: cacheBust ? 'no-cache' : 'default'" in source
+    # Unpinned reads revalidate; a ?v=-pinned URL is immutable (M032).
+    assert "cache: cacheBust && !version ? 'no-cache' : 'default'" in source
+    assert "search.set('v', version)" in source
     assert "search.set('refresh'" not in source
     assert "Date.now()" not in source.split("async function readApi", 1)[1].split("\n}\n", 1)[0]

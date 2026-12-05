@@ -383,6 +383,23 @@ def check_api_cache_bust(path: str, text: str):
             yield no, "cache: 'no-store' skips If-None-Match; use 'no-cache' for /api/v1 refreshes"
 
 
+# ---- M032 snapshot reads must be version-pinned -------------------------------
+# ETag/304 alone still sent ~3-4 full reloads per dataset per hour to the DB
+# (CDN revalidations land on cold function instances with no memo). readApi
+# must append the /api/v1/versions token as ?v= so each snapshot URL is
+# immutable and cached by the CDN and the browser.
+_READ_API_DEF = re.compile(r"\basync function readApi\b")
+_VERSION_PIN = re.compile(r"""search\.set\(\s*['"]v['"]""")
+
+
+def check_api_version_pin(path: str, text: str):
+    match = _READ_API_DEF.search(text)
+    if match and not _VERSION_PIN.search(text):
+        yield text.count("\n", 0, match.start()) + 1, (
+            "readApi must pin snapshot reads: append the /api/v1/versions token with "
+            "search.set('v', token) so the CDN serves each snapshot once (M032)")
+
+
 # ---- M025 layouts must fit the main column, not just the viewport -------------------
 # The main column sits next to a 280-320px rail, so on a 1280-1440px laptop it
 # is ~600px wide while viewport media queries still say "desktop". A grid whose
@@ -524,6 +541,7 @@ FILE_RULES: list[FileRule] = [
     FileRule("no-pg-cron", "M013", ("db/*.sql",), check_pg_cron),
     FileRule("wall-clock-timeout", "M028", ("job/mac/*.py",), check_wall_clock_timeout),
     FileRule("api-cache-bust", "M029", ("front/src/services/*.ts",), check_api_cache_bust),
+    FileRule("api-version-pin", "M032", ("front/src/services/*.ts",), check_api_version_pin),
     FileRule("responsive-grid", "M025", ("front/src/*.css", "front/src/*.tsx"), check_responsive_grid),
 ]
 

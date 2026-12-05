@@ -25,8 +25,7 @@ function equitySymbol(s) {
     symbol: s.symbol,
     exchange: s.exchange,
     name_zh: s.name_zh,
-    evidence: s.evidence,
-    reason: s.reason,
+    ...compact({ evidence: s.evidence, reason: s.reason }),
   };
 }
 
@@ -50,19 +49,44 @@ export const events = {
     const h = await latestSnapshot(query, 'theme_event_snapshot');
     if (!h) return null;
     const id = [h.snapshot_id];
-    const [items, themes, symbols, sources] = await Promise.all([
+    // Egress (M032): a snapshot has ~200 direct and ~14k related symbol rows.
+    // Direct rows keep evidence/reason; related rows ship only the key and the
+    // instrument names are read once per instrument instead of once per row.
+    const [items, themes, direct, related, instruments, sources] = await Promise.all([
       query('select * from radar.theme_event_item where snapshot_id = $1 order by position', id),
       query('select * from radar.theme_event_theme where snapshot_id = $1 order by event_position, position', id),
       query(
-        `select s.event_position, s.role, s.instrument_id, s.evidence, s.reason, i.symbol, i.exchange, i.name_zh
-           from radar.theme_event_symbol s join radar.instrument i using (instrument_id)
-          where s.snapshot_id = $1 order by s.event_position, s.role, s.position`,
+        `select s.event_position, s.instrument_id, s.evidence, s.reason
+           from radar.theme_event_symbol s
+          where s.snapshot_id = $1 and s.role = 'direct' order by s.event_position, s.position`,
+        id,
+      ),
+      query(
+        `select s.event_position, s.instrument_id
+           from radar.theme_event_symbol s
+          where s.snapshot_id = $1 and s.role = 'related' order by s.event_position, s.position`,
+        id,
+      ),
+      query(
+        `select i.instrument_id, i.symbol, i.exchange, i.name_zh from radar.instrument i
+          where i.instrument_id in (select instrument_id from radar.theme_event_symbol where snapshot_id = $1)`,
         id,
       ),
       query('select * from radar.theme_event_source where snapshot_id = $1 order by event_position, position', id),
     ]);
+    const instrumentBy = new Map(instruments.rows.map((r) => [r.instrument_id, r]));
+    const withInstrument = (r) => {
+      const i = instrumentBy.get(r.instrument_id);
+      return i ? { ...r, symbol: i.symbol, exchange: i.exchange, name_zh: i.name_zh } : null;
+    };
     const themesBy = groupBy(themes.rows, (r) => r.event_position);
-    const symbolsBy = groupBy(symbols.rows, (r) => `${r.event_position}:${r.role}`);
+    const symbolsBy = groupBy(
+      [
+        ...direct.rows.map((r) => ({ ...r, role: 'direct' })),
+        ...related.rows.map((r) => ({ ...r, role: 'related' })),
+      ].map(withInstrument).filter(Boolean),
+      (r) => `${r.event_position}:${r.role}`,
+    );
     const sourcesBy = groupBy(sources.rows, (r) => r.event_position);
     return {
       generated_at: h.generated_at,
