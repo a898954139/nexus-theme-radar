@@ -287,3 +287,27 @@ and of both jsonb mirrors; the owner runs once:
 Enforced by: `process` (CLAUDE.md verification rules: a new snapshot table is
 registered in `radar.snapshot_retention` in the same migration; check
 `pg_database_size` against the plan limit after a schema or feed-size change).
+
+### M031 Every table had Row Level Security off; grants were the only layer (2026-12-05)
+
+The Supabase security advisor flagged all tables in `radar`, `theme_radar` and
+`site_metrics` with RLS disabled. Checked before any change: `anon` and
+`authenticated` had no USAGE on those schemas and no table grants, `public`
+held no tables, and `set role anon; select … from radar.article` failed with
+`permission denied for schema radar`, so the anon key could not read or write
+anything. But one future `grant usage … to anon`, or a table created in
+`public` (whose Supabase default privileges grant anon everything), would have
+exposed rows with nothing behind it. Root cause: migrations granted roles but
+never enabled RLS, and no check asked for it.
+Trap found while fixing: `COPY … FROM STDIN` is refused on an RLS table for any
+login without BYPASSRLS, and `radar_publish.write_snapshot` copied straight into
+`radar.<child>` as `theme_radar_app`; turning RLS on first would have failed
+every snapshot publish from that login.
+Fix: migration 20261205090000 adds `radar.enforce_rls()` (RLS on every table +
+one permissive policy per role that already holds a grant, so GRANTs still
+decide the verbs), revokes anon/authenticated on the three schemas and from
+postgres' default privileges in `public`. `write_snapshot` stages COPY in a temp
+table, then INSERT … SELECT. Order in PRD: code on the Mac (hourly `sync`)
+before the migration. Rollback:
+`db/supabase/rollback/20261205090000_enable_rls_everywhere.down.sql`.
+Enforced by: `lint:rls-enabled`, `lint:copy-into-rls-table`.

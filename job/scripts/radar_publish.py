@@ -89,10 +89,16 @@ def write_snapshot(connection: Any, snapshot: Snapshot) -> dict[str, Any]:
             for child in snapshot.children:
                 if not child.rows:
                     continue
+                table = _ident(child.table)
                 cols = ", ".join(_ident(c) for c in ("snapshot_id", *child.columns))
-                with cursor.copy(f"COPY radar.{_ident(child.table)} ({cols}) FROM STDIN") as copy:
+                # COPY FROM is refused on RLS tables for non-owner logins
+                # (M031): COPY into a temp table, then INSERT ... SELECT.
+                staging = f"_stage_{table}"
+                cursor.execute(f"CREATE TEMP TABLE {staging} (LIKE radar.{table} INCLUDING DEFAULTS) ON COMMIT DROP")
+                with cursor.copy(f"COPY {staging} ({cols}) FROM STDIN") as copy:
                     for row in child.rows:
                         copy.write_row((snapshot_id, *row))
+                cursor.execute(f"INSERT INTO radar.{table} ({cols}) SELECT {cols} FROM {staging}")
             cursor.execute("SELECT radar.purge_snapshots()")
     return {"status": "written", "rows": snapshot.row_count(), "snapshot_id": snapshot_id}
 

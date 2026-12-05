@@ -60,6 +60,9 @@ BAD = [
     # M013 one scheduler
     (".github/workflows/x.yml", "on:\n  schedule:\n    - cron: '17 * * * *'\n", "no-github-schedule"),
     ("db/supabase/migrations/20990101000000_x.sql", "select cron.schedule('x', '* * * * *', $$select 1$$);\n", "no-pg-cron"),
+    # M031 tables behind RLS
+    ("db/supabase/migrations/20261210090000_x.sql", "create table radar.x (id int);\ngrant select on radar.x to radar_reader;\n", "rls-enabled"),
+    ("job/scripts/radar_publish.py", '            with cursor.copy(f"COPY radar.{table} ({cols}) FROM STDIN") as copy:\n', "copy-into-rls-table"),
     # M017 front reads only the API
     ("front/src/services/dataService.ts", "const r = await fetch('./data/public-theme-momentum-latest.json');\n", "front-api-only"),
     # M022 secrets
@@ -80,6 +83,9 @@ def test_past_mistake_is_caught(path, text, rule):
 
 
 GOOD = [
+    ("db/supabase/migrations/20261210090000_x.sql", "create table radar.x (id int);\ngrant select on radar.x to radar_reader;\nselect radar.enforce_rls();\n"),
+    ("db/supabase/migrations/20261119150000_old.sql", "create table radar.x (id int);\n"),
+    ("job/scripts/radar_publish.py", '            with cursor.copy(f"COPY {staging} ({cols}) FROM STDIN") as copy:\n'),
     ("front/src/services/dataService.ts", "const API_BASE = '/api/v1';\nfetch(path, { cache: cacheBust ? 'no-cache' : 'default' });\n"),
     ("job/mac/ntr.py", "deadline = time.time() + DATA_LOCK_WAIT_SECONDS\n"),
     ("job/scripts/ok_job.py", "try:\n    from scripts.radar_store import redact_error\nexcept ModuleNotFoundError:\n    from radar_store import redact_error\n"),

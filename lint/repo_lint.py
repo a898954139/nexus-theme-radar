@@ -350,6 +350,35 @@ def check_pg_cron(path: str, text: str):
             yield no, "pg_cron schedule; every schedule lives in job/mac/jobs.conf"
 
 
+# ---- M031 every table behind Row Level Security -----------------------------------
+# RLS was off on all 98 tables: grants were the only layer between the anon key
+# and the data. 20261205090000 added radar.enforce_rls(); every later migration
+# that creates or grants a table re-runs it so the new table gets RLS + policies.
+_RLS_FROM = "20261205090000"
+_TOUCHES_TABLE = re.compile(r"\b(?:create\s+table|grant\s+[a-z, ]+\s+on)\b", re.IGNORECASE)
+
+
+def check_rls_enabled(path: str, text: str):
+    version = Path(path).name.split("_", 1)[0]
+    if not version.isdigit() or version < _RLS_FROM:
+        return
+    body = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("--"))
+    if _TOUCHES_TABLE.search(body) and "radar.enforce_rls()" not in body:
+        no = next((n for n, l in _lines(text) if _TOUCHES_TABLE.search(l)), 1)
+        yield no, "migration creates or grants a table: end it with `select radar.enforce_rls();` so the table gets RLS and a policy per granted role"
+
+
+# COPY FROM is refused on an RLS table for any login without BYPASSRLS
+# (theme_radar_app): COPY into a temp table, then INSERT ... SELECT.
+_COPY_INTO_RLS = re.compile(r"\bCOPY\s+(?:radar|theme_radar|site_metrics)\.", re.IGNORECASE)
+
+
+def check_copy_into_rls(path: str, text: str):
+    for no, line in _lines(text):
+        if _COPY_INTO_RLS.search(line):
+            yield no, "COPY straight into an RLS table fails for writer logins; COPY into a temp staging table, then INSERT ... SELECT"
+
+
 # ---- M028 job timeouts must count wall-clock time ---------------------------------
 # The Mac is a laptop. time.monotonic (and threading.Timer, which waits on it)
 # stops while it sleeps, so a 40m timeout let a run hold the data lock 15 hours.
@@ -522,6 +551,8 @@ FILE_RULES: list[FileRule] = [
     FileRule("job-dual-import", "M001", ("job/scripts/*.py",), check_dual_import),
     FileRule("no-github-schedule", "M013", (".github/workflows/*.yml", ".github/workflows/*.yaml"), check_workflow_schedule),
     FileRule("no-pg-cron", "M013", ("db/*.sql",), check_pg_cron),
+    FileRule("rls-enabled", "M031", ("db/supabase/migrations/*.sql",), check_rls_enabled),
+    FileRule("copy-into-rls-table", "M031", ("job/scripts/*.py", "job/mac/*.py"), check_copy_into_rls),
     FileRule("wall-clock-timeout", "M028", ("job/mac/*.py",), check_wall_clock_timeout),
     FileRule("api-cache-bust", "M029", ("front/src/services/*.ts",), check_api_cache_bust),
     FileRule("responsive-grid", "M025", ("front/src/*.css", "front/src/*.tsx"), check_responsive_grid),
