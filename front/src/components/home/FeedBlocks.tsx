@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { MacroFocus, ThemeFocus } from '../../lib/focusThemes';
 import { eventDirection, FeedAnalysis, relativeTime, RiskAppetite, sparkPoints } from '../../lib/feed';
+import { hitCell, RELIABILITY_FOOTNOTE } from '../../lib/reliability';
 import type { CalendarData, CryptoQuote, UsQuote } from '../../services/marketExtras';
 import type { FocusEvent, PreMarketData, SectorChange, ThemeFocusData, ThemeFocusTheme, WatchlistStock } from '../../types';
 
@@ -59,17 +60,20 @@ export const LeadEvent: React.FC<{ path: MacroFocus; now: number }> = ({ path, n
       <p className="fd-desc">傳導路徑：{lead.channel}。近 {path.total} 則中利多 {path.bull}、利空 {path.bear}，其餘尚無明確方向。</p>
       {rows.length > 0 ? (
         <div className="fd-box fd-impact">
-          <div className="fd-impact-row is-head"><span>受影響的台股族群</span><span>方向</span><span>隔日命中</span></div>
+          <div className="fd-impact-row is-head"><span>受影響的台股族群</span><span>方向</span><span>隔日命中（可信度）</span></div>
           {rows.map((row) => {
             const rowBt = path.sectorBacktest[row.sector] ?? (bt && bt.target === row.sector ? bt : null);
-            const hit = rowBt && rowBt.hitRate !== null ? `${Math.round(rowBt.hitRate * 100)}%` : '—';
+            const cell = hitCell(rowBt);
             return (
               <div className="fd-impact-row" key={row.sector}>
                 <span className="fd-impact-name">{row.sector}</span>
                 <span className={`fd-dir${row.direction === 1 ? ' is-up' : row.direction === -1 ? ' is-down' : ''}`}>
                   {row.direction === 1 ? '▲ 偏多' : row.direction === -1 ? '▼ 偏空' : '未判斷'}
                 </span>
-                <span className="fd-num">{hit}</span>
+                <span className="fd-hit" title={cell.title || undefined}>
+                  <span className="fd-num">{cell.hit}</span>
+                  {cell.tag ? <span className={`fd-verdict is-${cell.verdict ?? 'unknown'}`}>{cell.tag}</span> : null}
+                </span>
               </div>
             );
           })}
@@ -77,8 +81,9 @@ export const LeadEvent: React.FC<{ path: MacroFocus; now: number }> = ({ path, n
       ) : null}
       <p className="fd-meta">
         {lead.speaker}，{relativeTime(lead.publishedAt, now)}
-        {bt ? `，${bt.target}樣本 ${bt.n} 次` : ''}
+        {bt ? (bt.reliability ? `，${bt.target}樣本 ${bt.reliability.days} 個交易日（${bt.n} 則事件）` : `，${bt.target}樣本 ${bt.n} 則事件`) : ''}
       </p>
+      {rows.length > 0 && bt ? <p className="fd-meta fd-reliability-note">{RELIABILITY_FOOTNOTE}</p> : null}
     </article>
   );
 };
