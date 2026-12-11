@@ -11,7 +11,6 @@
     "nolock-writer:broker-data": "Intentional: broker files are read only by broker-data's own publish step, so it skips the shared lock to avoid blocking the hourly radar (see jobs.conf comment)."
   },
   "table-has-reader": {
-    "radar.event_outcome": "BREAKPOINT (M014): per-event backtest outcomes; same fix as radar.path_backtest.",
     "radar.event_impact": "Impact rows of radar.event; same decision as radar.event (read or stop writing).",
     "radar.market_snapshot": "Pre-market market snapshot dual-write (#10); page reads pm_pulse. Decide: read or drop."
   },

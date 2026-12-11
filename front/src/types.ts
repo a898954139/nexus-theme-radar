@@ -481,6 +481,26 @@ export interface FocusEvent {
   flowAfter?: { target: string; baseDate: string; foreignT1: number; excessT1: number | null };
 }
 
+/** Day-clustered reliability of a path call (GET /api/v1/path-backtest). */
+export type ReliabilityVerdict = 'edge' | 'drift' | 'noise' | 'inverted' | 'insufficient';
+
+export interface PathReliability {
+  /** Independent trading days (events of one day share one outcome). */
+  days: number;
+  hits: number;
+  hitRate: number;
+  ciLow: number;
+  ciHigh: number;
+  /** Hit rate of always calling the path's usual direction. */
+  baselineHit: number;
+  usualDirection: -1 | 0 | 1;
+  meanSignedExcessT1: number | null;
+  t: number | null;
+  verdict: ReliabilityVerdict;
+  /** Sectors of the same path measured on the same index: not separate evidence. */
+  sameOutcomeAs?: string[];
+}
+
 export interface PathBacktestBadge {
   target: string;
   /** T+1 excess-return hit rate; null below the minimum sample. */
@@ -490,6 +510,7 @@ export interface PathBacktestBadge {
   foreignHitRateT1: number | null;
   avgForeignT1: number | null;
   window: [string, string];
+  reliability?: PathReliability;
 }
 
 /** GET /api/v1/path-backtest: radar.path_backtest, per path and sector. */
@@ -498,6 +519,8 @@ export interface PathBacktestTable {
   computed_at: string;
   min_sample: number;
   paths: Record<string, Record<string, PathBacktestBadge>>;
+  reliability_min_days?: number;
+  reliability_note?: string;
 }
 
 export interface SectorChange {

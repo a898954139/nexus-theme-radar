@@ -3,6 +3,7 @@
 // is missing the derived block is null and the page leaves it out.
 
 import type { MacroFocus } from './focusThemes';
+import { verdictSentence } from './reliability';
 import type { FocusEvent, MarketIndicator, PreMarketData, ThemeFocusData } from '../types';
 
 export type FeedTab = 'hot' | 'bull' | 'bear' | 'geo' | 'rates' | 'tech' | 'energy' | 'tw';
@@ -159,7 +160,9 @@ export function feedAnalysis(pre: PreMarketData | null, focus: ThemeFocusData | 
     const leanWord = path.lean === 'bull' ? '偏多' : path.lean === 'bear' ? '偏空' : '多空交錯';
     items.push({
       id: `path-${path.key}`,
-      title: `${path.label}${leanWord}：過去 ${bt.n} 次同類事件，${bt.target}隔日命中 ${Math.round((bt.hitRate ?? 0) * 100)}%`,
+      title: bt.reliability
+        ? `${path.label}${leanWord}：過去 ${bt.reliability.days} 個交易日，${bt.target}隔日命中 ${Math.round(bt.reliability.hitRate * 100)}%，${verdictSentence(bt.reliability)}`
+        : `${path.label}${leanWord}：過去 ${bt.n} 則同類事件，${bt.target}隔日命中 ${Math.round((bt.hitRate ?? 0) * 100)}%（同日事件未合併，未驗證）`,
       body: `${path.lead.titleZh.replace(/[。！？.!?]+$/, '')}。傳導路徑：${path.lead.channel.replace(/\s*→\s*/g, '，再到')}。`,
       meta: `Nexus 分析，${dateLabel(path.latestAt)}`,
     });
