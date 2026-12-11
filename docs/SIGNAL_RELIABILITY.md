@@ -66,4 +66,11 @@ scoring only calls logged before their outcome. That is a proposal, not built.
 ## Failure mode
 
 If `radar.event_outcome` cannot be read, the API logs a warning and serves the
-badges without `reliability`; the UI then labels every hit rate 未驗證.
+badges without `reliability`; the UI then labels every hit rate 未驗證 and the
+footnote says the rate is counted per event.
+
+## Cost
+
+One grouped read of `radar.event_outcome` (~750 rows, ~80 ms). It is memoized
+per backtest run (`rule_version` + `computed_at`) on a warm API instance, so it
+is re-read only after the nightly backtest writes a new run.

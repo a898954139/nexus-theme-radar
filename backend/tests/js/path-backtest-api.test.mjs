@@ -52,7 +52,8 @@ test('serves the newest rule version and 503s when the table is empty', async ()
 });
 
 // ---- day-clustered reliability (docs/SIGNAL_RELIABILITY.md) ----
-import { buildReliability, reliabilityOf, wilson, RELIABILITY_MIN_DAYS } from '../../api/_lib/datasets/backtest.js';
+import { buildReliability, reliabilityOf, wilson, RELIABILITY_MIN_DAYS, clearReliabilityMemo } from '../../api/_lib/datasets/backtest.js';
+import { clearBodyCache } from '../../api/_lib/router.js';
 
 const days = (spec) => spec.map(([dir, x1]) => ({ dir, x1 }));
 
@@ -118,6 +119,8 @@ test('the dataset attaches reliability to badges and survives an unreadable even
     }
     return { rows: ROWS };
   };
+  clearReliabilityMemo();
+  clearBodyCache();
   const ok = JSON.parse((await handleDataset({ dataset: 'path-backtest', search: new URLSearchParams(), query: make(false), log: () => {} })).body);
   const rel = ok.paths.fed_rates['大盤全體'].reliability;
   assert.equal(rel.days, 20);
@@ -129,6 +132,8 @@ test('the dataset attaches reliability to badges and survives an unreadable even
   const original = console.warn;
   console.warn = () => {};
   try {
+    clearReliabilityMemo();
+    clearBodyCache();
     const res = await handleDataset({ dataset: 'path-backtest', search: new URLSearchParams(), query: make(true), log: () => {} });
     assert.equal(res.status, 200);
     const body = JSON.parse(res.body);
@@ -137,4 +142,29 @@ test('the dataset attaches reliability to badges and survives an unreadable even
   } finally {
     console.warn = original;
   }
+});
+
+test('reliability is read once per backtest run on a warm instance', async () => {
+  let outcomeReads = 0;
+  let computedAt = '2026-11-21T09:50:00Z';
+  const query = async (sql) => {
+    if (/group by rule_version/.test(sql)) return { rows: [{ rule_version: 'direction-v2', computed_at: computedAt }] };
+    if (/event_outcome/.test(sql)) {
+      outcomeReads += 1;
+      return { rows: [{ path_id: 'fed_rates', target_id: '大盤全體', base_date: '2026-10-01', dir: '-1', x1: '-0.3' }] };
+    }
+    return { rows: ROWS };
+  };
+  clearReliabilityMemo();
+  const run = async () => {
+    clearBodyCache();
+    return JSON.parse((await handleDataset({ dataset: 'path-backtest', search: new URLSearchParams(), query, log: () => {} })).body);
+  };
+  await run();
+  const second = await run();
+  assert.equal(outcomeReads, 1);
+  assert.equal(second.paths.fed_rates['大盤全體'].reliability.days, 1);
+  computedAt = '2026-11-22T09:50:00Z';
+  await run();
+  assert.equal(outcomeReads, 2);
 });

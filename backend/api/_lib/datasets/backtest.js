@@ -188,6 +188,14 @@ const RELIABILITY_SQL = 'select path_id, target_id, base_date, sum(direction) as
   + 'from radar.event_outcome where rule_version = $1 and direction <> 0 '
   + 'group by path_id, target_id, base_date';
 
+const reliabilityMemo = { key: null, value: null };
+
+/** Test hook: forget the memoized reliability. */
+export function clearReliabilityMemo() {
+  reliabilityMemo.key = null;
+  reliabilityMemo.value = null;
+}
+
 export const pathBacktest = {
   async load({ query }) {
     // Latest backtest run = the rule version with the newest computed_at;
@@ -206,10 +214,19 @@ export const pathBacktest = {
     );
     // Reliability is an extra: if event_outcome cannot be read, serve the
     // badges without it rather than failing the dataset.
-    let reliability = null;
+    // event_outcome is written by the same backtest run as path_backtest, so
+    // the run's (rule_version, computed_at) keys it; a warm instance re-reads
+    // only after a new run (keeps Supabase egress flat, see M032).
+    const computedAt = header.computed_at instanceof Date ? header.computed_at.toISOString() : String(header.computed_at);
+    const runKey = `${header.rule_version}|${computedAt}`;
+    let reliability = reliabilityMemo.key === runKey ? reliabilityMemo.value : null;
     try {
-      const outcome = await query(RELIABILITY_SQL, [header.rule_version]);
-      reliability = buildReliability(outcome.rows);
+      if (!reliability) {
+        const outcome = await query(RELIABILITY_SQL, [header.rule_version]);
+        reliability = buildReliability(outcome.rows);
+        reliabilityMemo.key = runKey;
+        reliabilityMemo.value = reliability;
+      }
     } catch (error) {
       console.warn(`path_backtest_reliability_unavailable error=${error && error.name ? error.name : 'Error'}`);
     }

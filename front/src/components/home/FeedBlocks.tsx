@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { MacroFocus, ThemeFocus } from '../../lib/focusThemes';
 import { eventDirection, FeedAnalysis, relativeTime, RiskAppetite, sparkPoints } from '../../lib/feed';
-import { hitCell, RELIABILITY_FOOTNOTE } from '../../lib/reliability';
+import { hitCell, RELIABILITY_FOOTNOTE, UNVERIFIED_FOOTNOTE } from '../../lib/reliability';
 import type { CalendarData, CryptoQuote, UsQuote } from '../../services/marketExtras';
 import type { FocusEvent, PreMarketData, SectorChange, ThemeFocusData, ThemeFocusTheme, WatchlistStock } from '../../types';
 
@@ -83,7 +83,7 @@ export const LeadEvent: React.FC<{ path: MacroFocus; now: number }> = ({ path, n
         {lead.speaker}，{relativeTime(lead.publishedAt, now)}
         {bt ? (bt.reliability ? `，${bt.target}樣本 ${bt.reliability.days} 個交易日（${bt.n} 則事件）` : `，${bt.target}樣本 ${bt.n} 則事件`) : ''}
       </p>
-      {rows.length > 0 && bt ? <p className="fd-meta fd-reliability-note">{RELIABILITY_FOOTNOTE}</p> : null}
+      {rows.length > 0 && bt ? <p className="fd-meta fd-reliability-note">{bt.reliability ? RELIABILITY_FOOTNOTE : UNVERIFIED_FOOTNOTE}</p> : null}
     </article>
   );
 };

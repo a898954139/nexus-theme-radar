@@ -16,6 +16,9 @@ export const VERDICT_LABEL: Record<ReliabilityVerdict, string> = {
 
 export const RELIABILITY_FOOTNOTE = '命中率以交易日計，方向依目前規則回算，尚未前瞻驗證，不構成訊號。';
 
+/** Footnote when the API served no reliability block (old payload or event_outcome unreadable). */
+export const UNVERIFIED_FOOTNOTE = '命中率以事件計，同日事件未合併，尚未驗證，不構成訊號。';
+
 function pct(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
