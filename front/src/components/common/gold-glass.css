@@ -1,8 +1,10 @@
 /* v11 dark theme: night-office world data map background with glass panels.
    Dark mode only; the light theme keeps the v9 paper look. Data colours do
    not change: red = up / bullish, green = down / bearish (Taiwan convention).
-   The background is a photo the owner supplied (no data); bg-world-sm.webp is
-   its portrait crop for phones. The accent is the map's cyan in dark mode.
+   The background is a photo the owner supplied (no data): 2560x1440 for
+   desktop and bg-world-sm, a native-resolution portrait crop for phones, each
+   as AVIF with a WebP fallback (the plain url() line is for browsers without
+   image-set). The accent is the map's cyan in dark mode.
    (File keeps its v10 name so imports stay the same.) */
 
 :root:not([data-theme="light"]) {
@@ -37,12 +39,19 @@
     linear-gradient(180deg, rgba(5, 7, 11, 0.7) 0%, rgba(5, 7, 11, 0.28) 16%, rgba(5, 7, 11, 0.36) 46%, rgba(5, 7, 11, 0.82) 78%, #05070b 100%),
     linear-gradient(90deg, rgba(5, 7, 11, 0.5) 0%, rgba(5, 7, 11, 0) 60%),
     #05070b url('../../assets/bg-world.webp') 62% 40% / cover no-repeat;
+  background:
+    linear-gradient(180deg, rgba(5, 7, 11, 0.7) 0%, rgba(5, 7, 11, 0.28) 16%, rgba(5, 7, 11, 0.36) 46%, rgba(5, 7, 11, 0.82) 78%, #05070b 100%),
+    linear-gradient(90deg, rgba(5, 7, 11, 0.5) 0%, rgba(5, 7, 11, 0) 60%),
+    #05070b image-set(url('../../assets/bg-world.avif') type('image/avif'), url('../../assets/bg-world.webp') type('image/webp')) 62% 40% / cover no-repeat;
   pointer-events: none;
 }
 :root:not([data-theme="light"]) .app-root.is-mobile::before {
   background:
     linear-gradient(180deg, rgba(5, 7, 11, 0.8) 0%, rgba(5, 7, 11, 0.4) 14%, rgba(5, 7, 11, 0.5) 34%, rgba(5, 7, 11, 0.85) 62%, #05070b 100%),
     #05070b url('../../assets/bg-world-sm.webp') 50% 0 / cover no-repeat;
+  background:
+    linear-gradient(180deg, rgba(5, 7, 11, 0.8) 0%, rgba(5, 7, 11, 0.4) 14%, rgba(5, 7, 11, 0.5) 34%, rgba(5, 7, 11, 0.85) 62%, #05070b 100%),
+    #05070b image-set(url('../../assets/bg-world-sm.avif') type('image/avif'), url('../../assets/bg-world-sm.webp') type('image/webp')) 50% 0 / cover no-repeat;
 }
 :root:not([data-theme="light"]) body { background: #05070b; }
 :root:not([data-theme="light"]) .app-root { position: relative; z-index: 0; }
