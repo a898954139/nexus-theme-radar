@@ -1,25 +1,26 @@
-/* v10 dark theme: dark-gold candlestick background with glass panels.
+/* v11 dark theme: night-office world data map background with glass panels.
    Dark mode only; the light theme keeps the v9 paper look. Data colours do
    not change: red = up / bullish, green = down / bearish (Taiwan convention).
-   The background image is generated art (no data), see scripts in the design
-   thread; the gold accent replaces the v9 blue in dark mode. */
+   The background is a photo the owner supplied (no data); bg-world-sm.webp is
+   its portrait crop for phones. The accent is the map's cyan in dark mode.
+   (File keeps its v10 name so imports stay the same.) */
 
 :root:not([data-theme="light"]) {
-  --page-bg: #0a0806;
+  --page-bg: #05070b;
   --shell-bg: transparent;
-  --surface-bg: rgba(255, 240, 210, 0.06);
-  --card-bg: rgba(255, 240, 210, 0.045);
-  --line: rgba(255, 225, 170, 0.11);
-  --sub-line: rgba(255, 225, 170, 0.07);
-  --weakest: rgba(255, 225, 170, 0.2);
-  --gold: #E2B866;
-  --gold-hover: #EDC985;
-  --gold-deep: #C9A04E;
-  --gold-bg: rgba(226, 184, 102, 0.12);
-  --gold-line: rgba(226, 184, 102, 0.3);
-  --on-accent: #1A140B;
-  --glass: linear-gradient(180deg, rgba(34, 28, 20, 0.52), rgba(16, 13, 10, 0.46));
-  --glass-border: rgba(255, 225, 170, 0.1);
+  --surface-bg: rgba(170, 205, 235, 0.06);
+  --card-bg: rgba(170, 205, 235, 0.045);
+  --line: rgba(160, 205, 235, 0.12);
+  --sub-line: rgba(160, 205, 235, 0.07);
+  --weakest: rgba(160, 205, 235, 0.2);
+  --gold: #5FD4E6;
+  --gold-hover: #8AE2EF;
+  --gold-deep: #3FBCD2;
+  --gold-bg: rgba(95, 212, 230, 0.13);
+  --gold-line: rgba(95, 212, 230, 0.32);
+  --on-accent: #04121A;
+  --glass: linear-gradient(180deg, rgba(12, 18, 26, 0.66), rgba(6, 9, 14, 0.6));
+  --glass-border: rgba(160, 210, 240, 0.12);
   --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 44px rgba(0, 0, 0, 0.32);
   background: var(--page-bg);
 }
@@ -30,14 +31,20 @@
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: #0a0806 url('../../assets/bg-gold.webp') 70% 0 / cover no-repeat;
+  /* scrim: darker at the top bar and the bottom, lighter where the map is;
+     plus a left wash so the hero headline reads over the brightest lights */
+  background:
+    linear-gradient(180deg, rgba(5, 7, 11, 0.7) 0%, rgba(5, 7, 11, 0.28) 16%, rgba(5, 7, 11, 0.36) 46%, rgba(5, 7, 11, 0.82) 78%, #05070b 100%),
+    linear-gradient(90deg, rgba(5, 7, 11, 0.5) 0%, rgba(5, 7, 11, 0) 60%),
+    #05070b url('../../assets/bg-world.webp') 62% 40% / cover no-repeat;
   pointer-events: none;
 }
 :root:not([data-theme="light"]) .app-root.is-mobile::before {
-  background-image: url('../../assets/bg-gold-sm.webp');
-  background-position: 78% 0;
+  background:
+    linear-gradient(180deg, rgba(5, 7, 11, 0.8) 0%, rgba(5, 7, 11, 0.4) 14%, rgba(5, 7, 11, 0.5) 34%, rgba(5, 7, 11, 0.85) 62%, #05070b 100%),
+    #05070b url('../../assets/bg-world-sm.webp') 50% 0 / cover no-repeat;
 }
-:root:not([data-theme="light"]) body { background: #0a0806; }
+:root:not([data-theme="light"]) body { background: #05070b; }
 :root:not([data-theme="light"]) .app-root { position: relative; z-index: 0; }
 
 /* shell: transparent frame, glass sidebar, tabs and bars */
@@ -48,7 +55,7 @@
 :root:not([data-theme="light"]) .app-root.is-mobile .main-nav,
 :root:not([data-theme="light"]) .app-root.is-mobile .mobile-bottom-nav,
 :root:not([data-theme="light"]) .fd-tabs {
-  background: rgba(14, 11, 8, 0.55);
+  background: rgba(6, 9, 14, 0.6);
   -webkit-backdrop-filter: blur(22px) saturate(1.4);
   backdrop-filter: blur(22px) saturate(1.4);
 }
