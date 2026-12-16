@@ -102,7 +102,11 @@ During the cut-over `RADAR_API_DATABASE_URL` was set to the writer login
 `postgres` superuser.
 Enforced by: `process` (Vercel/Mac env values are not in the repo).
 `db/roles.json` records the required login per env var; `lint:db-role-registry`
-rejects `postgres` as a connection-string user in the repo. **Open PRD follow-up.**
+rejects `postgres` as a connection-string user in the repo.
+Status 2026-12-04: backend fixed. It had drifted to the `postgres` superuser;
+`RADAR_API_DATABASE_URL` now uses `radar_api` via the Session pooler (production
+only, preview entry removed), confirmed in `pg_stat_statements`. Open: the Mac
+runner (`runner.env`) still uses `postgres`.
 
 ### M012 Vercel CLI deploy uploaded 656 MB and hit the free upload limit (2026-11-19)
 
